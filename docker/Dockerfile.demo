@@ -1,0 +1,31 @@
+#### Headless LF-VIO demo image (IROS 2022, flysoaryun/LF-VIO).
+####
+#### Layered on the image built from the upstream docker/Dockerfile (unchanged; inherited from
+#### VINS-Mono: ros:kinetic-perception, Ceres 1.12.0 from source, catkin build of all packages).
+####
+#### Build (from the repository root):
+####   docker build --progress=plain -f docker/Dockerfile -t osrr/flysoaryun__lf-vio:upstream .
+####   docker build --progress=plain -f docker/Dockerfile.demo -t osrr/flysoaryun__lf-vio:demo .
+####
+#### Data: PALVIO sequence ID06 (1.9 GB rosbag, 35 s, PAL camera 1280x960 + 200 Hz IMU + Vicon):
+####   docker/fetch_data.sh /path/to/palvio        # -> /path/to/palvio/ID06.bag
+####
+#### Run (CPU only, 3 runs x ~2.5 min; prints "[demo] RESULT: PASS|FAIL", exit 0|1):
+####   docker run --rm --name osrr_lfvio -e ROS_MASTER_PORT=11350 \
+####     -v /path/to/palvio:/data:ro [-v $PWD/results:/results] osrr/flysoaryun__lf-vio:demo
+#### Options: -e DEMO_BAG=/data/ID01.bag  -e DEMO_RATE=0.25  -e DEMO_RUNS=3  -e DEMO_ATE_MAX=0.3
+####          -e DEMO_FREQ=0 (10 = upstream config value)  -e DEMO_SED=<extra sed expr on the YAML>
+#### The demo replays /mavros/imu/data + /mindvision/mindvision/left/image_mono into
+#### feature_tracker + vins_estimator (config/mindvision/mindvision.yaml, scaramuzza PAL model,
+#### negative-plane features enabled), writes stamped_traj_estimate.txt (TUM format) and
+#### computes the SE(3)-aligned ATE against /vicon/pal/pal (paper Table II, LF-VIO ID06: 0.093 m).
+#### Config changes vs. upstream mindvision.yaml: output_path, and freq: 10 -> 0 (process every 15 Hz
+#### frame; with freq 10 the estimator diverged in ~70% of runs). The initialization is randomized
+#### (RANSAC seeded by std::random_device), so the demo repeats DEMO_RUNS times; RESULT is PASS if
+#### every run reaches ATE RMSE < DEMO_ATE_MAX.
+ARG BASE_IMAGE=osrr/flysoaryun__lf-vio:upstream
+FROM ${BASE_IMAGE}
+COPY docker/demo /docker/demo
+RUN chmod +x /docker/demo/*.bash /docker/demo/*.py
+ENV ROS_MASTER_PORT=11311
+CMD ["/docker/demo/run_demo.bash"]
